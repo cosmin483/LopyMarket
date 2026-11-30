@@ -7,7 +7,7 @@ import { walletTrackRecord, isSuspect } from './scoring.js';
 import { log } from './log.js';
 
 // Bump when the scoring rules change; older scores are recomputed on start-up.
-export const SCORE_VERSION = 2;
+export const SCORE_VERSION = 3;
 
 export async function getWallet(address) {
   const { rows } = await query('SELECT * FROM wallets WHERE address = $1', [address]);
@@ -33,6 +33,7 @@ export async function scoreWallet(address) {
     minPositionUsd: config.scoreMinPositionUsd,
     maxEntry: config.trackRecordMaxEntry,
     excludeSports: config.excludeSports,
+    excludeElections: config.excludeElections,
   });
   const firstTs = trades.length ? Math.min(...trades.map((t) => t.trade_ts)) : null;
   const suspect = isSuspect(rec, {

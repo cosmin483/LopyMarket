@@ -199,6 +199,15 @@ code { font-size: 0.92em; background: var(--ink-raised); padding: 1px 6px; borde
 .fill { display: block; height: 100%; background: var(--amber); border-radius: 0 4px 4px 0; min-width: 0; }
 .delay-roi { font-weight: 600; }
 
+/* ---------- rules compared ---------- */
+.rules { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.rules li { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.rules-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.rules-name { font-weight: 600; font-size: 14.5px; }
+.rules-name small { display: block; font-weight: 400; color: var(--faint); font-size: 12.5px; margin-top: 1px; }
+.rules-pnl { font-weight: 600; font-size: 15px; white-space: nowrap; }
+.rules-line { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+
 /* ---------- watchlist ---------- */
 .watch { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
 .watch li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }

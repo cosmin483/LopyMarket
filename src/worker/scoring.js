@@ -25,7 +25,7 @@ export function poissonBinomialTail(ps, wins) {
 // `markets` maps condition_id -> { status, winning_index }.
 // A "position" is one (market, outcome) the wallet bought. Its implied win
 // probability is the average price it paid — what the market thought at the time.
-export function walletTrackRecord(trades, markets, { minPositionUsd = 20, maxEntry = 1, excludeSports = false } = {}) {
+export function walletTrackRecord(trades, markets, { minPositionUsd = 20, maxEntry = 1, excludeSports = false, excludeElections = false } = {}) {
   const positions = new Map();
   for (const t of trades) {
     if (t.outcome_index === null || t.outcome_index === undefined) continue;
@@ -53,6 +53,7 @@ export function walletTrackRecord(trades, markets, { minPositionUsd = 20, maxEnt
     const m = markets.get(p.condition_id);
     if (!m || m.status !== 'resolved') continue;
     if (excludeSports && m.is_sports) continue;
+    if (excludeElections && m.is_election) continue;
     const won = m.winning_index === p.outcome_index;
     const entry = Math.min(0.999, Math.max(0.001, p.buyCost / p.buyShares));
     if (entry > maxEntry) continue;
@@ -91,12 +92,13 @@ export function isSuspect(rec, { minResolved, maxLog10P, minEdge = 0 }) {
 export function scoreTrade(trade, wallet, cfg, now = Date.now()) {
   const reasons = [];
   let score = 0;
+  let walletEvidence = false; // something unusual about the wallet itself, not just the trade
   const add = (pts, why) => {
     score += pts;
     reasons.push(`+${pts} ${why}`);
   };
 
-  if (trade.side !== 'BUY') return { score: 0, reasons: ['not a buy'] };
+  if (trade.side !== 'BUY') return { score: 0, reasons: ['not a buy'], walletEvidence: false };
 
   if (trade.cash >= 20000) add(30, `size $${Math.round(trade.cash)}`);
   else if (trade.cash >= 5000) add(20, `size $${Math.round(trade.cash)}`);
@@ -110,6 +112,7 @@ export function scoreTrade(trade, wallet, cfg, now = Date.now()) {
       const ageDays = (now - wallet.first_trade_ts) / DAY;
       if (ageDays <= 2) add(30, `wallet ${ageDays.toFixed(1)} days old`);
       else if (ageDays <= cfg.freshWalletDays) add(20, `wallet ${ageDays.toFixed(0)} days old`);
+      if (ageDays <= cfg.freshWalletDays) walletEvidence = true;
     }
     if (wallet.n_markets !== null && wallet.n_markets !== undefined && wallet.n_markets <= 5 && !wallet.history_capped) {
       add(10, `only ${wallet.n_markets} markets traded`);
@@ -117,6 +120,7 @@ export function scoreTrade(trade, wallet, cfg, now = Date.now()) {
     if (wallet.n_resolved >= 3 && wallet.log10_p !== null) {
       if (wallet.log10_p <= -4) add(30, `track record odds 1e${wallet.log10_p.toFixed(1)}`);
       else if (wallet.log10_p <= -2) add(15, `track record odds 1e${wallet.log10_p.toFixed(1)}`);
+      if (wallet.log10_p <= -2 && (wallet.edge ?? 1) >= 0.1) walletEvidence = true;
     }
   }
 
@@ -126,5 +130,5 @@ export function scoreTrade(trade, wallet, cfg, now = Date.now()) {
   );
   if (hit) add(15, `sensitive topic ("${hit}")`);
 
-  return { score: Math.min(100, score), reasons };
+  return { score: Math.min(100, score), reasons, walletEvidence };
 }

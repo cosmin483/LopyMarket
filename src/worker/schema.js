@@ -118,6 +118,13 @@ ALTER TABLE wallets ADD COLUMN IF NOT EXISTS edge DOUBLE PRECISION;
 ALTER TABLE paper_bets ADD COLUMN IF NOT EXISTS current_bid DOUBLE PRECISION;
 ALTER TABLE paper_bets ADD COLUMN IF NOT EXISTS current_at BIGINT;
 
+-- v3 additions
+ALTER TABLE markets ADD COLUMN IF NOT EXISTS is_election BOOLEAN;
+ALTER TABLE paper_bets ADD COLUMN IF NOT EXISTS event_slug TEXT;
+ALTER TABLE paper_bets ADD COLUMN IF NOT EXISTS rules_version INT;
+UPDATE paper_bets SET rules_version = 2 WHERE rules_version IS NULL;
+CREATE INDEX IF NOT EXISTS paper_bets_condition_idx ON paper_bets (condition_id);
+
 -- Paper bankroll history, one row every few minutes.
 CREATE TABLE IF NOT EXISTS equity_snapshots (
   ts          BIGINT PRIMARY KEY,

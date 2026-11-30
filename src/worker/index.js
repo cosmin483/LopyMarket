@@ -51,6 +51,8 @@ async function heartbeat() {
       signalThreshold: config.signalThreshold,
       startBankroll: config.startBankroll,
       excludeSports: config.excludeSports,
+      excludeElections: config.excludeElections,
+      requireWalletEvidence: config.requireWalletEvidence,
       stakeUsd: config.stakeUsd,
       markDelaysSec: config.markDelaysSec,
     },

@@ -18,7 +18,8 @@ Polymarket REST trade feed (every 15s) ─┴─► worker (Railway) ──► P
 3. **Early signal**: when someone buys a long shot (≤ 35¢ by default), the worker immediately pulls that wallet's whole history and scores the trade from 0 to 100 on size, price, wallet age, number of markets traded, how sensitive the topic is, and the wallet's past record. At or above `SIGNAL_THRESHOLD` it opens a paper bet.
 4. **Track record**: every wallet that makes a big trade gets scored in the background. For each resolved position, the price the wallet paid is what the market thought its chance of winning was. From that the worker calculates the probability that a record this good is luck (a Poisson-binomial tail). Wallets at or below `SUSPECT_MAX_LOG10_P` (1 in 10,000 by default) with a profit are marked as suspects, and any later buy by a suspect is copied straight away.
 5. **Realistic paper fills**: our bet is priced by walking the real order book for our stake at the moment we see the trade, not at the insider's price. The worker re-reads the book at +5s, +30s, +2min and +10min after the insider's trade, so the dashboard can show how profit decays with delay.
-6. Settles bets when markets resolve.
+6. Places at most one paper bet per market and one open bet per event, so several wallets piling into the same long shot, or into rival outcomes of one race, count once.
+7. Settles bets when markets resolve. Each bet records the version of the rules that placed it, and the dashboard scores every version separately: wins against the number the prices implied.
 
 **Dashboard** (`app/`, on Vercel): P&L by strategy, the cost of delay, detection latency, recent bets and suspect wallets.
 
@@ -62,6 +63,8 @@ Database changes apply automatically on start-up; there is nothing to run by han
 | `REST_POLL_MS` | 15000 | Backup REST poll interval |
 | `SENSITIVE_KEYWORDS` | (list in `config.js`) | Topics where inside information is plausible |
 | `EXCLUDE_SPORTS` | 1 | Skip sports/esports markets (in-play traders, not insiders). Set 0 to include them |
+| `EXCLUDE_ELECTIONS` | 1 | Skip election markets (outcome is publicly counted; election-day long shots are hedges and gambles). Set 0 to include them |
+| `REQUIRE_WALLET_EVIDENCE` | 1 | Early-signal bets also need the wallet to be new or to have a suspicious record. Set 0 to bet on size and price alone |
 | `MAX_SIGNAL_AGE_SEC` | 90 | Never copy a trade older than this |
 | `SUSPECT_MIN_EDGE` | 0.15 | Extra wins per bet needed for the watchlist; filters out sharp traders who win slightly more over hundreds of bets |
 | `TRACK_RECORD_MAX_ENTRY` | 0.7 | Positions bought above this price don't count towards a track record |

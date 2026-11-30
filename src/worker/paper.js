@@ -17,7 +17,36 @@ async function priceNow(tokenId) {
   }
 }
 
+// Bump when the rules for placing bets change, so results can be compared per version.
+export const RULES_VERSION = 3;
+
+// One paper bet per market, and one open bet per event: several wallets piling into the
+// same long shot (or into rival outcomes of one election) is one bet's worth of information.
+const claimed = new Set();
+async function alreadyBetOn(trade) {
+  const { rows } = await query(
+    `SELECT 1 FROM paper_bets
+     WHERE status IN ('open','won','lost','void') AND rules_version >= $3
+       AND (condition_id = $1 OR (status = 'open' AND $2::text IS NOT NULL AND event_slug = $2))
+     LIMIT 1`,
+    [trade.condition_id, trade.event_slug, RULES_VERSION]
+  );
+  return rows.length > 0;
+}
+
 export async function openBet(trade, signal) {
+  const keys = [`c:${trade.condition_id}`, trade.event_slug ? `e:${trade.event_slug}` : null].filter(Boolean);
+  if (keys.some((k) => claimed.has(k))) return null;
+  keys.forEach((k) => claimed.add(k));
+  try {
+    if (await alreadyBetOn(trade)) return null;
+    return await placeBet(trade, signal);
+  } finally {
+    keys.forEach((k) => claimed.delete(k));
+  }
+}
+
+async function placeBet(trade, signal) {
   const fill = await priceNow(trade.token_id);
   const filledAt = Date.now();
   let fee = 0;
@@ -30,14 +59,15 @@ export async function openBet(trade, signal) {
   const status = fill.price === null || fill.price >= 0.999 ? 'unfillable' : 'open';
   const { rows } = await query(
     `INSERT INTO paper_bets (signal_id, strategy, wallet, condition_id, token_id, outcome, outcome_index, title,
-       insider_price, trade_ts, detected_at, filled_at, fill_price, fill_source, stake, fee, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+       insider_price, trade_ts, detected_at, filled_at, fill_price, fill_source, stake, fee, status, event_slug, rules_version)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
      ON CONFLICT (strategy, wallet, token_id) DO NOTHING
      RETURNING id`,
     [
       signal.id, signal.strategy, trade.wallet, trade.condition_id, trade.token_id, trade.outcome, trade.outcome_index,
       trade.title, trade.price, trade.trade_ts, trade.received_at, filledAt, fill.price,
       fill.price === null ? 'none' : fill.partial ? 'book_partial' : 'book', config.stakeUsd, fee, status,
+      trade.event_slug, RULES_VERSION,
     ]
   );
   if (!rows.length) return null; // already copying this wallet on this outcome

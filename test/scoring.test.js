@@ -121,3 +121,26 @@ test('sports titles are recognised', async () => {
   assert.ok(looksLikeSports('Will Mjällby AIF win on 2026-11-26?'));
   assert.ok(!looksLikeSports('US strike on Iran by Friday?'));
 });
+
+test('election markets are recognised, insider-prone ones are not', async () => {
+  const { looksLikeElection } = await import('../src/worker/polymarket.js');
+  for (const t of [
+    'Spain General Election: PP + Vox Majority?',
+    'Will PSOE win the most seats in the 2026 Spanish general election?',
+    'Will Ho Hsin-chun win the next Taichung Mayor election?',
+    'Will Su Chiao-hui win the next New Taipei Mayor election?',
+  ]) assert.ok(looksLikeElection(t), t);
+  for (const t of ['US strike on Iran by Friday?', 'Supreme Court nominee announced before Thanksgiving?', 'Will Netanyahu resign in November?'])
+    assert.ok(!looksLikeElection(t), t);
+});
+
+test('a big long shot from an old, unremarkable wallet has no wallet evidence', () => {
+  const now = Date.now();
+  const trade = { side: 'BUY', cash: 25000, price: 0.08, title: 'US strike on Iran by Friday?', event_slug: '' };
+  const oldWallet = { first_trade_ts: now - 400 * 86400000, history_capped: false, n_markets: 3, n_resolved: 2, log10_p: -0.5 };
+  const r = scoreTrade(trade, oldWallet, cfg, now);
+  assert.ok(r.score >= 60, 'still scores high on size and price…');
+  assert.equal(r.walletEvidence, false, '…but nothing about the wallet is unusual');
+  const fresh = { ...oldWallet, first_trade_ts: now - 2 * 86400000 };
+  assert.equal(scoreTrade(trade, fresh, cfg, now).walletEvidence, true);
+});

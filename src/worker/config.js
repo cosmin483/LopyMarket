@@ -27,6 +27,12 @@ export const config = {
   tradeRetentionDays: num('TRADE_RETENTION_DAYS', 30),
   maxSignalAgeSec: num('MAX_SIGNAL_AGE_SEC', 90), // never act on trades older than this (e.g. start-up backlog)
   excludeSports: process.env.EXCLUDE_SPORTS !== '0', // live sports/esports long shots are mostly in-play traders, not insiders
+  // Elections are decided by millions of publicly counted votes: almost nobody knows early,
+  // and election-day long shots are mostly hedges and gambles.
+  excludeElections: process.env.EXCLUDE_ELECTIONS !== '0',
+  // An early-signal bet also needs evidence about the wallet itself (brand new, or a
+  // suspicious record). Size and price alone are not enough.
+  requireWalletEvidence: process.env.REQUIRE_WALLET_EVIDENCE !== '0',
 
   // Early-signal scoring of individual trades
   signalThreshold: num('SIGNAL_THRESHOLD', 60), // 0..100, a trade at/above this opens a paper bet

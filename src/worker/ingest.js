@@ -5,7 +5,7 @@ import { scoreTrade } from './scoring.js';
 import { getWallet, ensureWalletScored, queueWallet } from './wallets.js';
 import { openBet } from './paper.js';
 import { getMarkets } from './markets.js';
-import { looksLikeSports } from './polymarket.js';
+import { looksLikeSports, looksLikeElection } from './polymarket.js';
 import { log } from './log.js';
 
 export const stats = { seen: 0, stored: 0, signals: 0, bets: 0, errors: 0 };
@@ -48,11 +48,14 @@ async function act(trade, strategy, score, reasons) {
   if (betId) stats.bets++;
 }
 
-async function isSports(trade) {
-  if (looksLikeSports(trade.title)) return true;
+// Markets where copying a big long shot is not evidence of inside information.
+async function isExcludedMarket(trade) {
+  if (config.excludeSports && looksLikeSports(trade.title)) return true;
+  if (config.excludeElections && looksLikeElection(trade.title)) return true;
+  if (!config.excludeSports && !config.excludeElections) return false;
   try {
     const m = (await getMarkets([trade.condition_id])).get(trade.condition_id);
-    return !!m?.is_sports;
+    return !!((config.excludeSports && m?.is_sports) || (config.excludeElections && m?.is_election));
   } catch {
     return false;
   }
@@ -73,7 +76,7 @@ export async function handleTrade(trade) {
       trade.price <= config.copyMaxPrice &&
       trade.outcome_index !== null && // combos/parlays have no single outcome to copy
       !tooOld;
-    if (!copyable || (config.excludeSports && (await isSports(trade)))) {
+    if (!copyable || (await isExcludedMarket(trade))) {
       queueWallet(trade.wallet);
       return;
     }
@@ -94,8 +97,10 @@ export async function handleTrade(trade) {
         first_trade_ts: wallet.history_capped ? null : Math.min(wallet.first_trade_ts ?? trade.trade_ts, trade.trade_ts),
         n_markets: Math.max(wallet.n_markets ?? 0, 1),
       };
-      const { score, reasons } = scoreTrade(trade, view, config);
-      if (score >= config.signalThreshold) await act(trade, 'early', score, reasons);
+      const { score, reasons, walletEvidence } = scoreTrade(trade, view, config);
+      if (score >= config.signalThreshold && (walletEvidence || !config.requireWalletEvidence)) {
+        await act(trade, 'early', score, reasons);
+      }
       if (wallet?.suspect) {
         // Freshly discovered suspect (duplicates are ignored by the unique key).
         await act(trade, 'suspect', null, [`known suspect: odds 1e${wallet.log10_p?.toFixed(1)}`]);

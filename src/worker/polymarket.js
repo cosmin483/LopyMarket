@@ -92,6 +92,10 @@ const parseMaybeJson = (v) => {
 const SPORTS_TITLE = /\bvs\.?\b|\bo\/u\b|\bspread\b|\bmap \d|\bgame \d|\(bo\d\)|\bhandicap\b|\bto win on \d{4}-\d\d-\d\d\b|\bwin on \d{4}-\d\d-\d\d\b/i;
 export const looksLikeSports = (title) => SPORTS_TITLE.test(title || '');
 
+const ELECTION_TITLE =
+  /\belections?\b|\bmayor(al)?\b|\bmost seats\b|\bseats\b|\bmajority\b|\bprimary\b|\bcaucus\b|\breferendum\b|\bvote share\b|\bpopular vote\b|\bgovernor\b|\bpresidential\b|\bparliament(ary)?\b|\bwin the (next )?.*\b(race|runoff)\b|\brunoff\b/i;
+export const looksLikeElection = (title) => ELECTION_TITLE.test(title || '');
+
 const labels = (arr) => (Array.isArray(arr) ? arr.map((t) => `${t?.label || ''} ${t?.slug || ''} ${t?.name || ''}`).join(' ') : '');
 
 export function parseMarket(m) {
@@ -120,6 +124,9 @@ export function parseMarket(m) {
       !!(m.gameId || m.sportsMarketType || m.gameStartTime) ||
       /\bsports?\b|esports?/i.test(`${labels(m.tags)} ${labels(m.categories)} ${(m.events || []).map((e) => labels(e?.tags)).join(' ')} ${m.category || ''}`) ||
       looksLikeSports(m.question),
+    is_election:
+      /\belections?\b/i.test(`${labels(m.tags)} ${labels(m.categories)} ${(m.events || []).map((e) => labels(e?.tags)).join(' ')} ${m.category || ''}`) ||
+      looksLikeElection(m.question),
     end_date: m.endDate ?? null,
   };
 }

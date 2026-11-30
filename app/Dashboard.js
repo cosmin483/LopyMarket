@@ -102,7 +102,7 @@ export default function Dashboard({ initial, passwordProtected }) {
     };
   }, [refresh]);
 
-  const { status, bankroll, series, openBets, settledBets, suspects, latency, delays, fills, strategies, counts } = data;
+  const { status, bankroll, series, openBets, settledBets, suspects, latency, delays, fills, strategies, counts, versions = [] } = data;
   const workerUp = status && now - status.updated_at < 90000;
   const liveFeed = status?.info?.rtds?.connected;
   const change = bankroll.equity - bankroll.start;
@@ -194,7 +194,7 @@ export default function Dashboard({ initial, passwordProtected }) {
                     </span>
                     <span className="settled-title">
                       {b.title}
-                      <small>{b.outcome} at {price(b.fill_price)}</small>
+                      <small>{b.outcome} at {price(b.fill_price)}{b.rules_version ? `, rules v${b.rules_version}` : ''}</small>
                     </span>
                     <span className={`settled-pnl ${tone(b.pnl)}`}>{money(b.pnl, { signed: true })}</span>
                   </li>
@@ -207,6 +207,10 @@ export default function Dashboard({ initial, passwordProtected }) {
         </div>
 
         <div className="col">
+          <Section title="Rules compared">
+            <RuleVersions versions={versions} />
+          </Section>
+
           <Section title="What being late costs">
             <DelayChart delays={delays} fills={fills} />
           </Section>
@@ -351,6 +355,40 @@ function OpenBet({ bet, now }) {
         {secs(bet.filled_at - bet.trade_ts)} after their trade
       </p>
     </li>
+  );
+}
+
+const RULE_NAMES = {
+  2: 'Any big long shot',
+  3: 'New or proven wallets, no sports or elections, one bet per market',
+};
+
+// The honest test of an edge: did the bets win more often than their prices implied?
+function RuleVersions({ versions }) {
+  if (!versions.length) return <Empty>Each version of the betting rules gets its own scorecard here.</Empty>;
+  return (
+    <ul className="rules">
+      {versions.map((v) => {
+        const edge = v.settled ? v.won - v.implied_wins : null;
+        return (
+          <li key={v.v}>
+            <div className="rules-head">
+              <span className="rules-name">
+                Version {v.v}
+                <small>{RULE_NAMES[v.v] || 'Custom rules'}</small>
+              </span>
+              <span className={`rules-pnl tabular ${tone(v.pnl)}`}>{money(v.pnl, { signed: true })}</span>
+            </div>
+            <p className="rules-line">
+              {v.settled
+                ? <>Won {v.won} of {v.settled} settled. The prices paid implied {Number(v.implied_wins).toFixed(1)}, so {edge >= 0 ? `${edge.toFixed(1)} more` : `${Math.abs(edge).toFixed(1)} fewer`} than luck.</>
+                : <>{v.bets} {v.bets === 1 ? 'bet' : 'bets'} placed, none settled yet.</>}
+              {v.since && <span className="muted"> Since {new Date(v.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.</span>}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
