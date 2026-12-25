@@ -31,7 +31,7 @@ The worker and the dashboard both run on any always-on computer, and start again
 ```
 irm https://raw.githubusercontent.com/cosmin483/LopyMarket/main/scripts/install-windows.ps1 | iex
 ```
-It installs Node.js and Git if they're missing, puts the app in `C:\LopyMarket`, asks for your Neon connection string and a dashboard password, and registers two tasks that start when Windows boots, before anyone logs in. The dashboard is then at http://localhost:3000, and on your phone at the address the installer prints (same wifi). Logs are in `C:\LopyMarket\logs`. To update, run the same command again.
+It installs Node.js and Git if they're missing, puts the app in `C:\LopyMarket`, asks whether to keep the data on the PC (it installs PostgreSQL as a Windows service, recommended) or on Neon, asks for a dashboard password, and registers two tasks that start when Windows boots, before anyone logs in. The dashboard is then at http://localhost:3000, and on your phone at the address the installer prints (same wifi). Logs are in `C:\LopyMarket\logs`. To update, run the same command again.
 
 **Raspberry Pi / Linux:**
 ```
