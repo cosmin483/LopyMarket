@@ -30,12 +30,37 @@ id lopymarket >/dev/null 2>&1 || useradd --system --home "$DIR" --shell /usr/sbi
 if [ -d "$DIR/.git" ]; then git -C "$DIR" pull --ff-only; else git clone "$REPO" "$DIR"; fi
 cd "$DIR"
 
+use_local=0
 if [ ! -f .env ]; then
-  step "Settings"
-  read -r -p "Neon connection string (postgresql://...): " DB </dev/tty
-  case "$DB" in postgres*) ;; *) echo "That does not look like a Postgres connection string."; exit 1;; esac
+  step "Where to keep the data"
+  echo "  1) On this machine (recommended: free, no limits)"
+  echo "  2) Neon (online)"
+  read -r -p "Choose 1 or 2: " CHOICE </dev/tty
+  if [ "$CHOICE" = "2" ]; then
+    read -r -p "Neon connection string (postgresql://...): " DB </dev/tty
+    case "$DB" in postgres*) ;; *) echo "That does not look like a Postgres connection string."; exit 1;; esac
+  else
+    use_local=1
+  fi
   read -r -p "Dashboard password (leave empty for none): " PW </dev/tty
-  { echo "DATABASE_URL=$DB"; [ -n "$PW" ] && echo "DASHBOARD_PASSWORD=$PW"; } > .env
+elif grep -q 'neon\.tech' .env; then
+  read -r -p "Settings point to Neon. Switch to a database on this machine? (y/n): " SW </dev/tty
+  case "$SW" in [yY]*) use_local=1; PW=$(sed -n 's/^DASHBOARD_PASSWORD=//p' .env) ;; esac
+fi
+
+if [ $use_local -eq 1 ]; then
+  step "Setting up the database on this machine"
+  apt-get install -y -qq postgresql
+  systemctl enable --now postgresql
+  PGPASS=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
+  sudo -u postgres psql -qc "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='lopymarket') THEN CREATE ROLE lopymarket LOGIN; END IF; END \$\$;"
+  sudo -u postgres psql -qc "ALTER ROLE lopymarket PASSWORD '$PGPASS';"
+  sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='lopymarket'" | grep -q 1 || sudo -u postgres createdb -O lopymarket lopymarket
+  DB="postgresql://lopymarket:$PGPASS@localhost:5432/lopymarket"
+fi
+
+if [ -n "${DB:-}" ]; then
+  { echo "DATABASE_URL=$DB"; [ -n "${PW:-}" ] && echo "DASHBOARD_PASSWORD=$PW"; } > .env
   chmod 600 .env
 fi
 
@@ -50,7 +75,7 @@ NODE=$(command -v node)
 cat > /etc/systemd/system/lopymarket-worker.service <<EOF
 [Unit]
 Description=LopyMarket worker
-After=network-online.target
+After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]

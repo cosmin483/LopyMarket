@@ -1,5 +1,6 @@
 # LopyMarket installer for Windows.
-# Installs Node.js and Git if needed, downloads the app to C:\LopyMarket, and registers
+# Installs Node.js and Git if needed (and PostgreSQL if you keep the data on this PC),
+# downloads the app to C:\LopyMarket, and registers
 # the worker and the dashboard to start automatically every time the PC boots
 # (before anyone logs in). Run it again any time to update.
 #
@@ -51,22 +52,71 @@ if (Test-Path "$Dir\.git") {
 }
 Set-Location $Dir
 
-# ---- 3. Settings ---------------------------------------------------------------
+# ---- 3. Settings and database ----------------------------------------------------
 $envFile = "$Dir\.env"
-if (-not (Test-Path $envFile)) {
-  Step 'Settings'
-  Write-Host 'Paste your Neon connection string (Neon dashboard > Connect, starts with postgresql://):'
-  $db = (Read-Host 'DATABASE_URL').Trim()
-  if (-not $db.StartsWith('postgres')) { throw 'That does not look like a Postgres connection string.' }
-  $pw = (Read-Host 'Dashboard password (leave empty for none)').Trim()
-  $lines = @("DATABASE_URL=$db")
-  if ($pw) { $lines += "DASHBOARD_PASSWORD=$pw" }
-  Set-Content -Path $envFile -Value $lines -Encoding ascii
-  # Only Administrators and the system account may read the settings file.
-  icacls $envFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
-} else {
-  Write-Host "Keeping existing settings in $envFile"
+$envVars = [ordered]@{}
+if (Test-Path $envFile) {
+  foreach ($line in Get-Content $envFile) {
+    if ($line -match '^\s*([A-Z_]+)=(.*)$') { $envVars[$matches[1]] = $matches[2] }
+  }
 }
+
+$useLocal = $false
+if (-not $envVars.Contains('DATABASE_URL')) {
+  Step 'Where to keep the data'
+  Write-Host '  1) On this PC (recommended: free, no limits)'
+  Write-Host '  2) Neon (online)'
+  $useLocal = (Read-Host 'Choose 1 or 2') -ne '2'
+  if (-not $useLocal) {
+    $db = (Read-Host 'Paste your Neon connection string (postgresql://...)').Trim()
+    if (-not $db.StartsWith('postgres')) { throw 'That does not look like a Postgres connection string.' }
+    $envVars['DATABASE_URL'] = $db
+  }
+} elseif ($envVars['DATABASE_URL'] -match 'neon\.tech') {
+  Step 'Database'
+  Write-Host 'Your settings point to Neon. If Neon says the quota is exceeded, switch to a database on this PC.'
+  $useLocal = (Read-Host 'Switch to a database on this PC? (y/n)') -match '^[yY]'
+}
+
+if ($useLocal) {
+  Step 'Setting up the database on this PC'
+  $pgBin = 'C:\Program Files\PostgreSQL\17\bin'
+  $service = Get-Service -Name 'postgresql-x64-17' -ErrorAction SilentlyContinue
+  if (-not $service) {
+    # Random password for the database's admin account; only this app needs it.
+    $chars = [char[]]'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    $pgPass = -join (1..24 | ForEach-Object { $chars | Get-Random })
+    Write-Host 'Installing PostgreSQL 17 (a few minutes)...'
+    winget install --id PostgreSQL.PostgreSQL.17 -e --scope machine --accept-source-agreements --accept-package-agreements --silent `
+      --override "--mode unattended --unattendedmodeui none --superpassword $pgPass --serverport 5432 --enable-components server,commandlinetools"
+    $service = Get-Service -Name 'postgresql-x64-17' -ErrorAction SilentlyContinue
+    if (-not $service) { throw 'PostgreSQL did not install. Scroll up for the installer error.' }
+    Set-Content -Path "$Dir\.pgpass.txt" -Value "PostgreSQL admin user: postgres`r`nPassword: $pgPass" -Encoding ascii
+    icacls "$Dir\.pgpass.txt" /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
+  } else {
+    if (-not (Test-Path "$Dir\.pgpass.txt")) {
+      throw "PostgreSQL is already installed on this PC but I don't know its password. Put 'Password: <your postgres password>' in $Dir\.pgpass.txt and run this again."
+    }
+    $pgPass = ((Get-Content "$Dir\.pgpass.txt") -match '^Password: ' -replace '^Password: ', '').Trim()
+  }
+  Set-Service -Name $service.Name -StartupType Automatic
+  if ($service.Status -ne 'Running') { Start-Service -Name $service.Name }
+  $env:PGPASSWORD = $pgPass
+  $exists = & "$pgBin\psql.exe" -h localhost -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='lopymarket'"
+  if ($exists -ne '1') { & "$pgBin\psql.exe" -h localhost -U postgres -c 'CREATE DATABASE lopymarket' | Out-Null }
+  Remove-Item Env:PGPASSWORD
+  $envVars['DATABASE_URL'] = "postgresql://postgres:$pgPass@localhost:5432/lopymarket"
+  Write-Host 'Database ready (it starts automatically with Windows).'
+}
+
+if (-not $envVars.Contains('DASHBOARD_PASSWORD')) {
+  $pw = (Read-Host 'Dashboard password (leave empty for none)').Trim()
+  if ($pw) { $envVars['DASHBOARD_PASSWORD'] = $pw }
+}
+if (Test-Path $envFile) { icacls $envFile /reset | Out-Null }
+Set-Content -Path $envFile -Value ($envVars.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -Encoding ascii
+# Only Administrators and the system account may read the settings file.
+icacls $envFile /inheritance:r /grant:r 'Administrators:F' 'SYSTEM:F' | Out-Null
 
 # ---- 4. Install and build -------------------------------------------------------
 Step 'Installing packages and building the dashboard (a few minutes the first time)'
