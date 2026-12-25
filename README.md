@@ -23,7 +23,25 @@ Polymarket REST trade feed (every 15s) ─┴─► worker (Railway) ──► P
 
 **Dashboard** (`app/`, on Vercel): P&L by strategy, the cost of delay, detection latency, recent bets and suspect wallets.
 
-## Setup (all in the browser)
+## Running on your own PC (recommended)
+
+The worker and the dashboard both run on any always-on computer, and start again by themselves after a restart.
+
+**Windows.** Open PowerShell as Administrator (Start, type "PowerShell", right-click, *Run as administrator*) and run:
+```
+irm https://raw.githubusercontent.com/cosmin483/LopyMarket/main/scripts/install-windows.ps1 | iex
+```
+It installs Node.js and Git if they're missing, puts the app in `C:\LopyMarket`, asks for your Neon connection string and a dashboard password, and registers two tasks that start when Windows boots, before anyone logs in. The dashboard is then at http://localhost:3000, and on your phone at the address the installer prints (same wifi). Logs are in `C:\LopyMarket\logs`. To update, run the same command again.
+
+**Raspberry Pi / Linux:**
+```
+curl -fsSL https://raw.githubusercontent.com/cosmin483/LopyMarket/main/scripts/install-linux.sh | sudo bash
+```
+Same steps, using systemd services. Logs: `journalctl -u lopymarket-worker -f`.
+
+Only run one worker at a time. If you move it from one machine to another, stop the old one.
+
+## Setup in the cloud (all in the browser)
 
 ### 1. Database: Neon (free)
 1. Sign up at https://neon.tech and create a project (pick a US East region, close to Polymarket's servers).
